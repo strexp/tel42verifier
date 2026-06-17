@@ -1,0 +1,27 @@
+default:
+  domain: "e164.arpa"
+  nameservers:
+    - "1.1.1.1"
+    - "1.0.0.1"
+    - "2606:4700:4700::1111"
+    - "2606:4700:4700::1001"
+  dnssec: true
+
+rules:
+  - prefix: "042"
+    domain: "tel.dn42"
+    nameservers:
+      - "172.20.0.53"
+      - "172.23.0.53"
+      - "fd42:d42:d42:54::1"
+      - "fd42:d42:d42:53::1"
+    dnssec: true
+
+  - prefix: "424"
+    domain: "e164.dn42"
+    nameservers:
+      - "172.20.0.53"
+      - "172.23.0.53"
+      - "fd42:d42:d42:54::1"
+      - "fd42:d42:d42:53::1"
+    dnssec: true
