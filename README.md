@@ -8,6 +8,10 @@ tel42verifier is an Asterisk AGI program designed to prevent Caller ID spoofing 
 - per prefix settings
 - NAPTR U/S/A flags
 - DNSSEC
+- ISN (ITAD Subscriber Number)
+- Caller ID Name in TXT
+- order: NAPTR -> SRV -> A/AAAA
+- chained NAPTR redirection
 
 ## Installation
 
@@ -45,6 +49,8 @@ The script exports the outcome under the Asterisk channel variable `ENUM_VERIFY_
 - `ERROR_INVALID_NUMBER`: Malformed Caller ID.
 - `ERROR_MISSING_ARGS`: Insufficient parameters provided to start the AGI script.
 - `ERROR_CONFIG`: Parsing failure detected during configuration loading.
+
+Additionally, if a Caller ID Name is found via a DNS TXT record for the matching ENUM domain, it will be exported under the Asterisk channel variable `ENUM_CID_NAME`.
 
 ### Asterisk Usage
 

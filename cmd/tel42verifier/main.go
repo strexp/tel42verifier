@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/zaf/agi"
@@ -15,8 +14,11 @@ import (
 
 var Version = "dev" // Populated at build time
 
-func setResult(session *agi.Session, result verifier.VerifyResult) {
+func setResult(session *agi.Session, result verifier.VerifyResult, cidName string) {
 	_, _ = session.SetVariable("ENUM_VERIFY_RESULT", string(result))
+	if cidName != "" {
+		_, _ = session.SetVariable("ENUM_CID_NAME", cidName)
+	}
 }
 
 func main() {
@@ -55,7 +57,7 @@ func main() {
 	}
 
 	if len(args) < 2 {
-		setResult(session, verifier.ResultErrorMissingArgs)
+		setResult(session, verifier.ResultErrorMissingArgs, "")
 		os.Exit(1)
 	}
 
@@ -71,13 +73,13 @@ func main() {
 
 	cfg, err := config.Load(*configPath)
 	if err != nil && !os.IsNotExist(err) {
-		setResult(session, verifier.ResultErrorConfig)
+		setResult(session, verifier.ResultErrorConfig, "")
 		os.Exit(1)
 	}
 
-	cleanNumber := regexp.MustCompile(`\D`).ReplaceAllString(callerID, "")
-	if cleanNumber == "" {
-		setResult(session, verifier.ResultErrorInvalidNumber)
+	cleanNumber := verifier.CleanNumber(callerID)
+	if cleanNumber == "" || strings.HasPrefix(cleanNumber, "*") {
+		setResult(session, verifier.ResultErrorInvalidNumber, "")
 		os.Exit(1)
 	}
 
@@ -99,6 +101,6 @@ func main() {
 		activeRule.DNSSEC = cmdDNSSEC
 	}
 
-	result := verifier.Verify(callerID, realIP, activeRule)
-	setResult(session, result)
+	result, cidName := verifier.Verify(callerID, realIP, activeRule)
+	setResult(session, result, cidName)
 }
