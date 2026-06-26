@@ -14,10 +14,13 @@ import (
 
 var Version = "dev" // Populated at build time
 
-func setResult(session *agi.Session, result verifier.VerifyResult, cidName string) {
+func setResult(session *agi.Session, result verifier.VerifyResult, cidName string, dnssecStatus string) {
 	_, _ = session.SetVariable("ENUM_VERIFY_RESULT", string(result))
 	if cidName != "" {
 		_, _ = session.SetVariable("ENUM_CID_NAME", cidName)
+	}
+	if dnssecStatus != "" {
+		_, _ = session.SetVariable("ENUM_DNSSEC_STATUS", dnssecStatus)
 	}
 }
 
@@ -26,6 +29,7 @@ func main() {
 	cmdDomain := flag.String("domain", "", "Override ENUM domain (e.g. e164.arpa)")
 	cmdDNS := flag.String("dns", "", "Override DNS servers (comma separated, e.g. 8.8.8.8,1.1.1.1)")
 	cmdDNSSEC := flag.Bool("dnssec", true, "Enable DNSSEC validation (sets DO bit)")
+	cmdProtocols := flag.String("protocols", "sip", "Comma separated list of protocols to check")
 	cmdVersion := flag.Bool("version", false, "Print version and exit")
 
 	flag.Usage = func() {
@@ -57,8 +61,13 @@ func main() {
 	}
 
 	if len(args) < 2 {
-		setResult(session, verifier.ResultErrorMissingArgs, "")
+		setResult(session, verifier.ResultErrorMissingArgs, "", "")
 		os.Exit(1)
+	}
+
+	protocols := strings.Split(*cmdProtocols, ",")
+	for i := range protocols {
+		protocols[i] = strings.TrimSpace(strings.ToLower(protocols[i]))
 	}
 
 	callerID := args[0]
@@ -73,13 +82,13 @@ func main() {
 
 	cfg, err := config.Load(*configPath)
 	if err != nil && !os.IsNotExist(err) {
-		setResult(session, verifier.ResultErrorConfig, "")
+		setResult(session, verifier.ResultErrorConfig, "", "")
 		os.Exit(1)
 	}
 
 	cleanNumber := verifier.CleanNumber(callerID)
 	if cleanNumber == "" || strings.HasPrefix(cleanNumber, "*") {
-		setResult(session, verifier.ResultErrorInvalidNumber, "")
+		setResult(session, verifier.ResultErrorInvalidNumber, "", "")
 		os.Exit(1)
 	}
 
@@ -101,6 +110,6 @@ func main() {
 		activeRule.DNSSEC = cmdDNSSEC
 	}
 
-	result, cidName := verifier.Verify(callerID, realIP, activeRule)
-	setResult(session, result, cidName)
+	result, cidName, dnssecStatus := verifier.Verify(callerID, realIP, activeRule, protocols)
+	setResult(session, result, cidName, dnssecStatus)
 }

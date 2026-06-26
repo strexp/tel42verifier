@@ -20,15 +20,56 @@ const (
 	ResultErrorConfig        VerifyResult = "ERROR_CONFIG"
 )
 
-func Verify(callerID, realIPStr string, rule config.Rule) (VerifyResult, string) {
+type VerifyState struct {
+	Rule       config.Rule
+	UseDNSSEC  bool
+	Protocols  []string
+	HasFail    bool
+	HasNone    bool
+	HasSuccess bool
+}
+
+func (vs *VerifyState) ResolveQuery(qname string, qtype uint16) (*dns.Msg, error) {
+	msg, ad, err := ResolveQuery(qname, qtype, vs.Rule.Nameservers, vs.UseDNSSEC)
+	if vs.UseDNSSEC {
+		if err != nil && strings.Contains(err.Error(), "SERVFAIL") {
+			vs.HasFail = true
+		} else if err == nil && msg != nil {
+			if ad {
+				vs.HasSuccess = true
+			} else {
+				vs.HasNone = true
+			}
+		}
+	}
+	return msg, err
+}
+
+func (vs *VerifyState) GetDNSSECStatus() string {
+	if !vs.UseDNSSEC {
+		return "NONE"
+	}
+	if vs.HasFail {
+		return "FAIL"
+	}
+	if vs.HasNone {
+		return "NONE"
+	}
+	if vs.HasSuccess {
+		return "SUCCESS"
+	}
+	return "NONE"
+}
+
+func Verify(callerID, realIPStr string, rule config.Rule, protocols []string) (VerifyResult, string, string) {
 	realIP, err := CleanRealIP(realIPStr)
 	if err != nil {
-		return ResultErrorInvalidIP, ""
+		return ResultErrorInvalidIP, "", "NONE"
 	}
 
 	cleanNumber := CleanNumber(callerID)
 	if cleanNumber == "" || strings.HasPrefix(cleanNumber, "*") {
-		return ResultErrorInvalidNumber, ""
+		return ResultErrorInvalidNumber, "", "NONE"
 	}
 
 	enumDomain := BuildENUMDomain(cleanNumber, rule.EnumDomain)
@@ -37,9 +78,15 @@ func Verify(callerID, realIPStr string, rule config.Rule) (VerifyResult, string)
 		useDNSSEC = *rule.DNSSEC
 	}
 
+	vs := &VerifyState{
+		Rule:      rule,
+		UseDNSSEC: useDNSSEC,
+		Protocols: protocols,
+	}
+
 	// resolve: CID
 	var cidName string
-	msgTXT, errTXT := ResolveQuery(enumDomain, dns.TypeTXT, rule.Nameservers, useDNSSEC)
+	msgTXT, errTXT := vs.ResolveQuery(enumDomain, dns.TypeTXT)
 	if errTXT == nil && msgTXT != nil {
 		for _, ans := range msgTXT.Answer {
 			if txt, ok := ans.(*dns.TXT); ok && len(txt.Txt) > 0 {
@@ -52,14 +99,14 @@ func Verify(callerID, realIPStr string, rule config.Rule) (VerifyResult, string)
 	// Strip out ISN notation
 	aus := "+" + strings.Split(cleanNumber, "*")[0]
 
-	hasRecords, matched := checkENUM(enumDomain, aus, realIP, rule, useDNSSEC)
+	hasRecords, matched := vs.checkENUM(enumDomain, aus, realIP)
 
 	if matched {
-		return ResultPass, cidName
+		return ResultPass, cidName, vs.GetDNSSECStatus()
 	}
 	if hasRecords {
-		return ResultSpoofed, cidName
+		return ResultSpoofed, cidName, vs.GetDNSSECStatus()
 	}
 
-	return ResultNoEnumRecord, cidName
+	return ResultNoEnumRecord, cidName, vs.GetDNSSECStatus()
 }

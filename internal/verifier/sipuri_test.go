@@ -14,6 +14,8 @@ func TestExtractSIPHost(t *testing.T) {
 		{"sip:[2001:db8::1]:5060", "2001:db8::1"},
 		{"mailto:alice@example.com", ""}, // Not a SIP URI
 		{"sip:user@[2001:db8::2];lr", "2001:db8::2"},
+		{"iax2:alice@iax.example.com", "iax.example.com"},
+		{"iax:bob@iax2.example.com", "iax2.example.com"},
 	}
 
 	for _, tc := range tests {

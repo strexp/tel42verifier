@@ -8,7 +8,7 @@ import (
 	"github.com/miekg/dns"
 )
 
-func ResolveQuery(qname string, qtype uint16, nameservers []string, checkDNSSEC bool) (*dns.Msg, error) {
+func ResolveQuery(qname string, qtype uint16, nameservers []string, checkDNSSEC bool) (*dns.Msg, bool, error) {
 	c := &dns.Client{Timeout: 2 * time.Second}
 	m := new(dns.Msg)
 	m.SetQuestion(dns.Fqdn(qname), qtype)
@@ -34,7 +34,7 @@ func ResolveQuery(qname string, qtype uint16, nameservers []string, checkDNSSEC 
 			lastErr = fmt.Errorf("SERVFAIL (possible DNSSEC validation failure)")
 			continue
 		}
-		return r, nil
+		return r, r.AuthenticatedData, nil
 	}
-	return nil, lastErr
+	return nil, false, lastErr
 }

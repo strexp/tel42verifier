@@ -1,24 +1,24 @@
+// internal/verifier/dnsquery.go
 package verifier
 
 import (
 	"net"
 	"strings"
 
-	"tel42verifier/internal/config"
-
 	"github.com/miekg/dns"
 )
 
+type NAPTRFilter func(n *dns.NAPTR) bool
 type TerminalHandler func(n *dns.NAPTR) bool
 
-func checkAAAA(host string, realIP net.IP, rule config.Rule, useDNSSEC bool) bool {
+func (vs *VerifyState) checkAAAA(host string, realIP net.IP) bool {
 	targetIP := net.ParseIP(host)
 	if targetIP != nil {
 		return realIP.Equal(targetIP)
 	}
 
 	// A
-	if msgA, err := ResolveQuery(host, dns.TypeA, rule.Nameservers, useDNSSEC); err == nil && msgA != nil {
+	if msgA, err := vs.ResolveQuery(host, dns.TypeA); err == nil && msgA != nil {
 		for _, aAns := range msgA.Answer {
 			if aRecord, ok := aAns.(*dns.A); ok {
 				if realIP.Equal(aRecord.A) {
@@ -29,7 +29,7 @@ func checkAAAA(host string, realIP net.IP, rule config.Rule, useDNSSEC bool) boo
 	}
 
 	// AAAA
-	if msgAAAA, err := ResolveQuery(host, dns.TypeAAAA, rule.Nameservers, useDNSSEC); err == nil && msgAAAA != nil {
+	if msgAAAA, err := vs.ResolveQuery(host, dns.TypeAAAA); err == nil && msgAAAA != nil {
 		for _, aaaaAns := range msgAAAA.Answer {
 			if aaaaRecord, ok := aaaaAns.(*dns.AAAA); ok {
 				if realIP.Equal(aaaaRecord.AAAA) {
@@ -42,12 +42,12 @@ func checkAAAA(host string, realIP net.IP, rule config.Rule, useDNSSEC bool) boo
 	return false
 }
 
-func checkSRV(target string, realIP net.IP, rule config.Rule, useDNSSEC bool) bool {
-	msgSRV, err := ResolveQuery(target, dns.TypeSRV, rule.Nameservers, useDNSSEC)
+func (vs *VerifyState) checkSRV(target string, realIP net.IP) bool {
+	msgSRV, err := vs.ResolveQuery(target, dns.TypeSRV)
 	if err == nil && msgSRV != nil {
 		for _, srvAns := range msgSRV.Answer {
 			if srvRecord, ok := srvAns.(*dns.SRV); ok {
-				if checkAAAA(srvRecord.Target, realIP, rule, useDNSSEC) {
+				if vs.checkAAAA(srvRecord.Target, realIP) {
 					return true
 				}
 			}
@@ -57,12 +57,12 @@ func checkSRV(target string, realIP net.IP, rule config.Rule, useDNSSEC bool) bo
 }
 
 // do queries recursively until terminal NAPTR
-func processNAPTRs(domain, aus string, rule config.Rule, useDNSSEC bool, depth int, handleTerminal TerminalHandler) (hasRecords bool, matched bool) {
+func (vs *VerifyState) processNAPTRs(domain, aus string, depth int, filter NAPTRFilter, handleTerminal TerminalHandler) (hasRecords bool, matched bool) {
 	if depth > 10 {
 		return false, false
 	}
 
-	msg, err := ResolveQuery(domain, dns.TypeNAPTR, rule.Nameservers, useDNSSEC)
+	msg, err := vs.ResolveQuery(domain, dns.TypeNAPTR)
 	if err != nil || msg == nil || len(msg.Answer) == 0 {
 		return false, false
 	}
@@ -70,7 +70,9 @@ func processNAPTRs(domain, aus string, rule config.Rule, useDNSSEC bool, depth i
 	var naptrs []*dns.NAPTR
 	for _, ans := range msg.Answer {
 		if naptr, ok := ans.(*dns.NAPTR); ok {
-			naptrs = append(naptrs, naptr)
+			if filter == nil || filter(naptr) {
+				naptrs = append(naptrs, naptr)
+			}
 		}
 	}
 	sortNAPTR(naptrs)
@@ -91,7 +93,7 @@ func processNAPTRs(domain, aus string, rule config.Rule, useDNSSEC bool, depth i
 			}
 
 			if nextTarget != "" {
-				childHas, childMatched := processNAPTRs(nextTarget, aus, rule, useDNSSEC, depth+1, handleTerminal)
+				childHas, childMatched := vs.processNAPTRs(nextTarget, aus, depth+1, filter, handleTerminal)
 				if childHas {
 					hasRecords = true
 				}

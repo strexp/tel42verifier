@@ -36,6 +36,7 @@ tel42verifier [OPTIONS] <CALLER_ID> <REAL_IP>
 - `-domain`: Override default ENUM domain suffix.
 - `-dns`: Override DNS servers (comma separated).
 - `-dnssec`: Enable or disable DNSSEC validation.
+- `-protocols`: Comma separated list of protocols to check (default: `sip`).
 - `-version`: Print version and exit.
 
 ### Asterisk Results Output
@@ -52,6 +53,8 @@ The script exports the outcome under the Asterisk channel variable `ENUM_VERIFY_
 
 Additionally, if a Caller ID Name is found via a DNS TXT record for the matching ENUM domain, it will be exported under the Asterisk channel variable `ENUM_CID_NAME`.
 
+The DNSSEC validation status of the queried records is exported under the Asterisk channel variable `ENUM_DNSSEC_STATUS`. It will be set to `SUCCESS`, `FAIL`, or `NONE`.
+
 ### Asterisk Usage
 
 ```
@@ -60,6 +63,7 @@ same => n,Set(CALLERID_NUM=${CALLERID(num)})
 same => n,Set(REAL_SRC=${CHANNEL(pjsip,remote_addr)})
 same => n,AGI(tel42verifier,${CALLERID_NUM},${REAL_SRC})
 
+same => n,GotoIf($["${ENUM_DNSSEC_STATUS}"="FAIL"]?spoofed)
 same => n,GotoIf($["${ENUM_VERIFY_RESULT}"="PASS"]?trusted)
 same => n,GotoIf($["${ENUM_VERIFY_RESULT}"="NO_ENUM_RECORD"]?no_record)
 same => n,GotoIf($["${ENUM_VERIFY_RESULT}"="SPOOFED"]?spoofed)
